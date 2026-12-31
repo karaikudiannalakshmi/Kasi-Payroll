@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import {
   getEmployees, getMonthAttendance, getHolidays,
-  getAdvances, getAllAdvancesForMonth, updateAdvance, getLoans, getLoanPayments, recordLoanPayment, saveSalaryRecord, getSalaryRecords,
+  getAdvances, getAllAdvancesForMonth, updateAdvance, getLoans, getLoanPayments, recordLoanPayment, saveSalaryRecord, getSalaryRecords, getNewMonthAttendance,
 } from '../hooks/useFirebase';
-import { calcEmployeeSalary, calcNetPay, currentYM, monthLabel, fmt } from '../utils/calculations';
+import { calcEmployeeSalary, calcNetPay, currentYM, monthLabel, fmt, isNewSystem } from '../utils/calculations';
 import { exportBankUpload, exportSalaryStatement, exportPayslips, exportMonthlyReport } from '../utils/exportUtils';
 
 export default function Salary() {
@@ -17,14 +17,17 @@ export default function Salary() {
   const calculate = async () => {
     setLoading(true);
     try {
-      const [employees, attendance, holidays, advances, loans, savedRecords] = await Promise.all([
+      const newSys = isNewSystem(yearMonth);
+      const [employees, rawAttendance, holidays, advances, loans, savedRecords] = await Promise.all([
         getEmployees(),
-        getMonthAttendance(yearMonth),
+        newSys ? getNewMonthAttendance(yearMonth) : getMonthAttendance(yearMonth),
         getHolidays(yearMonth),
         getAdvances({ deductMonth: yearMonth }),
         getLoans(),
         getSalaryRecords(yearMonth),
       ]);
+      // normalise attendance: old=hours map, new={ticks,otHours,permHours}
+      const attendance = rawAttendance;
 
       const active = employees.filter(e => e.active !== false);
 
@@ -50,9 +53,12 @@ export default function Salary() {
       });
 
       const rows = active.map(emp => {
+        const attData = newSys
+          ? (attendance[emp.id] || { ticks:{}, otHours:0, permHours:0 })
+          : (attendance[emp.id] || {});
         const calc = calcEmployeeSalary(
           emp.salary,
-          attendance[emp.id] || {},
+          attData,
           holidays,
           yearMonth,
           emp.fullPayAlways === true,
@@ -107,6 +113,11 @@ export default function Salary() {
     for (const row of data) {
       await saveSalaryRecord(yearMonth, row.id, {
         grossSalary: row.grossSalary,
+        basicPay: row.basicPay || 0,
+        otHours: row.otHours || 0,
+        otAmount: row.otAmount || 0,
+        permHours: row.permHours || 0,
+        permAmount: row.permAmount || 0,
         totalEffectiveHours: row.totalEffectiveHours,
         effectiveDays: row.effectiveDays,
         advanceDeduction: row.advanceDeduction,
@@ -136,10 +147,12 @@ export default function Salary() {
 
   const totals = data.reduce((acc, r) => ({
     gross:    acc.gross    + r.grossSalary,
+    ot:       acc.ot       + (r.otAmount || 0),
+    otHrs:    acc.otHrs    + (r.otHours || 0),
     advance:  acc.advance  + r.advanceDeduction,
     loan:     acc.loan     + r.loanDeduction,
     net:      acc.net      + r.netPay,
-  }), { gross: 0, advance: 0, loan: 0, net: 0 });
+  }), { gross: 0, ot: 0, otHrs: 0, advance: 0, loan: 0, net: 0 });
 
   return (
     <div className="p-6 space-y-4">
@@ -161,9 +174,10 @@ export default function Salary() {
 
       {/* Totals summary */}
       {data.length > 0 && (
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
           {[
             { label: 'Gross Salary', value: fmt(totals.gross), color: 'bg-green-50 border-green-200' },
+            { label: `OT (incl. in gross) · ${totals.otHrs} hrs`, value: fmt(totals.ot), color: 'bg-purple-50 border-purple-200' },
             { label: 'Advance Deductions', value: fmt(totals.advance), color: 'bg-yellow-50 border-yellow-200' },
             { label: 'Loan EMIs', value: fmt(totals.loan), color: 'bg-orange-50 border-orange-200' },
             { label: 'Total Net Pay', value: fmt(totals.net), color: 'bg-blue-50 border-blue-200' },
@@ -206,9 +220,9 @@ export default function Salary() {
         ) : data.length === 0 ? (
           <div className="p-6 text-sm text-gray-400">No active employees found.</div>
         ) : (
-          <table className="w-full text-sm min-w-[900px]">
+          <table className="w-full text-sm min-w-[1100px]">
             <thead><tr className="border-b">
-              {['S.No','Name','Monthly CTC','Eff. Days','Total Hours','Gross Salary','Advance Ded.','Loan EMI','Net Pay','Status',''].map(h => (
+              {['S.No','Name','Monthly CTC','Eff. Days','Total Hours','Basic Pay','OT Hrs','OT ₹','Perm Hrs','Gross Salary','Advance Ded.','Loan EMI','Net Pay','Status',''].map(h => (
                 <th key={h} className="th">{h}</th>
               ))}
             </tr></thead>
@@ -222,6 +236,10 @@ export default function Salary() {
                     {r.fullPayAlways ? <span className="text-xs bg-orange-100 text-orange-700 px-2 py-0.5 rounded-full">Full Pay</span> : r.effectiveDays.toFixed(2)}
                   </td>
                   <td className="td">{r.totalEffectiveHours.toFixed(1)}</td>
+                  <td className="td">{fmt(r.basicPay)}</td>
+                  <td className="td text-purple-700">{r.otHours > 0 ? r.otHours : '—'}</td>
+                  <td className="td text-purple-700 font-medium">{r.otAmount > 0 ? `+${fmt(r.otAmount)}` : '—'}</td>
+                  <td className="td text-red-500">{r.permHours > 0 ? `${r.permHours} (−${fmt(r.permAmount)})` : '—'}</td>
                   <td className="td font-semibold text-green-700">{fmt(r.grossSalary)}</td>
                   <td className="td text-red-600">{r.advanceDeduction > 0 ? `−${fmt(r.advanceDeduction)}` : '—'}</td>
                   <td className="td text-orange-600">{r.loanDeduction > 0 ? `−${fmt(r.loanDeduction)}` : '—'}</td>
@@ -240,6 +258,10 @@ export default function Salary() {
               {/* Totals row */}
               <tr className="bg-orange-50 font-bold border-t-2 border-orange-200">
                 <td className="td" colSpan={5}>TOTAL ({data.length} employees)</td>
+                <td className="td"></td>
+                <td className="td text-purple-700">{totals.otHrs || '—'}</td>
+                <td className="td text-purple-700">{totals.ot > 0 ? `+${fmt(totals.ot)}` : '—'}</td>
+                <td className="td"></td>
                 <td className="td text-green-700">{fmt(totals.gross)}</td>
                 <td className="td text-red-600">{totals.advance > 0 ? `−${fmt(totals.advance)}` : '—'}</td>
                 <td className="td text-orange-600">{totals.loan > 0 ? `−${fmt(totals.loan)}` : '—'}</td>
@@ -269,6 +291,9 @@ function printPayslip(emp, yearMonth) {
     { label: 'Standard Hours / Day',   value: '9 hours' },
     { label: 'Total Effective Hours',  value: Number(emp.totalEffectiveHours).toFixed(1) + ' hrs' },
     { label: 'Effective Days',         value: emp.fullPayAlways ? 'Full Pay' : Number(emp.effectiveDays).toFixed(4) },
+    { label: 'Basic Pay (present days + holidays)', value: inr(emp.basicPay) },
+    ...(emp.otHours > 0 ? [{ label: `Overtime (OT) – ${emp.otHours} hrs`, value: '+' + inr(emp.otAmount), color: '#7e22ce' }] : []),
+    ...(emp.permHours > 0 ? [{ label: `Permission – ${emp.permHours} hrs`, value: '−' + inr(emp.permAmount), color: '#dc2626' }] : []),
     { label: 'Gross Salary',           value: inr(emp.grossSalary), bold: true },
     { label: 'Advance Deduction',      value: emp.advanceDeduction > 0 ? '−' + inr(emp.advanceDeduction) : 'Nil', color: '#dc2626' },
     { label: 'Loan EMI Deduction',     value: emp.loanDeduction > 0 ? '−' + inr(emp.loanDeduction) : 'Nil', color: '#ea580c' },
@@ -366,6 +391,9 @@ function PayslipModal({ emp, yearMonth, onClose }) {
     { label: 'Standard Hours / Day',   value: '9 hours' },
     { label: 'Total Effective Hours',  value: emp.totalEffectiveHours?.toFixed(1) + ' hrs' },
     { label: 'Effective Days',         value: emp.effectiveDays?.toFixed(4) },
+    { label: 'Basic Pay (present days + holidays)', value: fmt(emp.basicPay) },
+    ...(emp.otHours > 0 ? [{ label: `Overtime (OT) – ${emp.otHours} hrs`, value: `+${fmt(emp.otAmount)}`, color: 'text-purple-700' }] : []),
+    ...(emp.permHours > 0 ? [{ label: `Permission – ${emp.permHours} hrs`, value: `−${fmt(emp.permAmount)}`, color: 'text-red-600' }] : []),
     { label: 'Gross Salary',           value: fmt(emp.grossSalary), bold: true },
     { label: '', value: '', hr: true },
     { label: 'Advance Deduction',      value: emp.advanceDeduction > 0 ? `−${fmt(emp.advanceDeduction)}` : 'Nil', color: 'text-red-600' },
