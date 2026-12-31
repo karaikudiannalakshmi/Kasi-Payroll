@@ -19,7 +19,7 @@ export function calcEmployeeSalaryOld(monthlySalary, hoursMap={}, holidays=[], y
     return {
       totalEffectiveHours: SALARY_DIVISOR * HOURS_PER_DAY,
       effectiveDays: SALARY_DIVISOR,
-      grossSalary: monthlySalary,
+      grossSalary: monthlySalary, basicPay: monthlySalary, otHours: 0, otAmount: 0, permHours: 0, permAmount: 0,
       daily, hourly, dayDetails: [], fullPayAlways: true,
     };
   }
@@ -39,6 +39,7 @@ export function calcEmployeeSalaryOld(monthlySalary, hoursMap={}, holidays=[], y
     totalEffectiveHours,
     effectiveDays: +(totalEffectiveHours / HOURS_PER_DAY).toFixed(4),
     grossSalary:   Math.round(totalEffectiveHours * hourly),
+    basicPay: Math.round(totalEffectiveHours * hourly), otHours: 0, otAmount: 0, permHours: 0, permAmount: 0,
     daily, hourly, dayDetails,
   };
 }
@@ -52,7 +53,8 @@ export function calcEmployeeSalaryNew(monthlySalary, tickMap={}, holidays=[], ot
       effectiveDays: SALARY_DIVISOR,
       grossSalary: monthlySalary,
       daily, hourly, presentDays: SALARY_DIVISOR,
-      otHours: 0, permHours: 0, dayDetails: [], fullPayAlways: true,
+      basicPay: monthlySalary, otHours: 0, otAmount: 0, permHours: 0, permAmount: 0,
+      dayDetails: [], fullPayAlways: true,
     };
   }
   const [yr, mo] = yearMonth.split('-').map(Number);
@@ -69,23 +71,28 @@ export function calcEmployeeSalaryNew(monthlySalary, tickMap={}, holidays=[], ot
   const ot   = Number(otHours)   || 0;
   const perm = Number(permHours) || 0;
   const totalEffectiveHours = Math.max(0, presentDays * HOURS_PER_DAY + ot - perm);
+  const grossSalary = Math.round(totalEffectiveHours * hourly);
+  const otAmount    = Math.round(ot * hourly);
+  const permAmount  = Math.round(perm * hourly);
+  const basicPay    = grossSalary - otAmount + permAmount; // pay for present days + paid holidays
   return {
     totalEffectiveHours,
     effectiveDays: +(totalEffectiveHours / HOURS_PER_DAY).toFixed(4),
-    grossSalary:   Math.round(totalEffectiveHours * hourly),
-    daily, hourly, presentDays, otHours: ot, permHours: perm, dayDetails,
+    grossSalary, basicPay, otHours: ot, otAmount, permHours: perm, permAmount,
+    daily, hourly, presentDays, dayDetails,
   };
 }
 
 // Router
 export function calcEmployeeSalary(monthlySalary, attData={}, holidays=[], yearMonth, fullPayAlways=false) {
   if (isNewSystem(yearMonth)) {
+    const sumMap = m => Object.values(m || {}).reduce((a, v) => a + (Number(v) || 0), 0);
     return calcEmployeeSalaryNew(
       monthlySalary,
       attData.ticks     || {},
       holidays,
-      attData.otHours   || 0,
-      attData.permHours || 0,
+      sumMap(attData.ot)   + (Number(attData.otHours)   || 0),
+      sumMap(attData.perm) + (Number(attData.permHours) || 0),
       yearMonth,
       fullPayAlways,
     );

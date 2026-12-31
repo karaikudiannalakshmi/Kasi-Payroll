@@ -39,15 +39,16 @@ export function exportMonthlyReport(salaryRows, advances, loans, yearMonth) {
   const wb = XLSX.utils.book_new();
   const salData = salaryRows.map((r,i)=>({'S.No':i+1,'Name':r.name,'Monthly CTC':r.monthlySalary,
     'Effective Days':+r.effectiveDays.toFixed(2),'Total Hours':+r.totalEffectiveHours.toFixed(1),
-    'Gross Salary':r.grossSalary,'Advance Deduction':r.advanceDeduction||0,'Loan EMI':r.loanDeduction||0,
+    'Basic Pay':r.basicPay||0,'OT Hours':r.otHours||0,'OT Amount':r.otAmount||0,'Permission Hours':r.permHours||0,'Permission Amount':r.permAmount||0,'Gross Salary':r.grossSalary,'Advance Deduction':r.advanceDeduction||0,'Loan EMI':r.loanDeduction||0,
     'Net Pay':r.netPay,'Customer ID':r.customerId||r.beneId||''}));
   salData.push({'S.No':'','Name':'TOTAL','Monthly CTC':'','Effective Days':'','Total Hours':'',
+    'Basic Pay':salaryRows.reduce((s,r)=>s+(r.basicPay||0),0),'OT Hours':salaryRows.reduce((s,r)=>s+(r.otHours||0),0),'OT Amount':salaryRows.reduce((s,r)=>s+(r.otAmount||0),0),'Permission Hours':salaryRows.reduce((s,r)=>s+(r.permHours||0),0),'Permission Amount':salaryRows.reduce((s,r)=>s+(r.permAmount||0),0),
     'Gross Salary':salaryRows.reduce((s,r)=>s+r.grossSalary,0),
     'Advance Deduction':salaryRows.reduce((s,r)=>s+(r.advanceDeduction||0),0),
     'Loan EMI':salaryRows.reduce((s,r)=>s+(r.loanDeduction||0),0),
     'Net Pay':salaryRows.reduce((s,r)=>s+r.netPay,0),'Customer ID':''});
   const ws1=XLSX.utils.json_to_sheet(salData);
-  ws1['!cols']=[6,24,13,14,12,13,17,11,11,16].map(w=>({wch:w}));
+  ws1['!cols']=[6,24,13,14,12,12,10,11,12,12,13,17,11,11,16].map(w=>({wch:w}));
   XLSX.utils.book_append_sheet(wb,ws1,`Salary ${label}`);
   const advData=advances.map((a,i)=>({'S.No':i+1,'Employee':a.empName||a.empId,'Amount':a.amount,'Date':a.date||'','Status':a.deducted?'Deducted':'Pending'}));
   advData.push({'S.No':'','Employee':'TOTAL','Amount':advances.reduce((s,a)=>s+Number(a.amount||0),0),'Date':'','Status':''});
@@ -64,15 +65,16 @@ export function exportSalaryStatement(rows, yearMonth) {
   const label=monthLabel(yearMonth);
   const data=rows.map((r,i)=>({'S.No':i+1,'Name':r.name,'Monthly CTC':r.monthlySalary,
     'Effective Days':+r.effectiveDays.toFixed(2),'Total Hours':+r.totalEffectiveHours.toFixed(1),
-    'Gross Salary':r.grossSalary,'Advance Deduction':r.advanceDeduction||0,'Loan EMI':r.loanDeduction||0,
+    'Basic Pay':r.basicPay||0,'OT Hours':r.otHours||0,'OT Amount':r.otAmount||0,'Permission Hours':r.permHours||0,'Permission Amount':r.permAmount||0,'Gross Salary':r.grossSalary,'Advance Deduction':r.advanceDeduction||0,'Loan EMI':r.loanDeduction||0,
     'Net Pay':r.netPay,'Customer ID':r.customerId||r.beneId||''}));
   data.push({'S.No':'','Name':'TOTAL','Monthly CTC':'','Effective Days':'','Total Hours':'',
+    'Basic Pay':salaryRows.reduce((s,r)=>s+(r.basicPay||0),0),'OT Hours':salaryRows.reduce((s,r)=>s+(r.otHours||0),0),'OT Amount':salaryRows.reduce((s,r)=>s+(r.otAmount||0),0),'Permission Hours':salaryRows.reduce((s,r)=>s+(r.permHours||0),0),'Permission Amount':salaryRows.reduce((s,r)=>s+(r.permAmount||0),0),
     'Gross Salary':rows.reduce((s,r)=>s+r.grossSalary,0),
     'Advance Deduction':rows.reduce((s,r)=>s+(r.advanceDeduction||0),0),
     'Loan EMI':rows.reduce((s,r)=>s+(r.loanDeduction||0),0),
     'Net Pay':rows.reduce((s,r)=>s+r.netPay,0),'Customer ID':''});
   const ws=XLSX.utils.json_to_sheet(data);
-  ws['!cols']=[6,24,13,14,12,13,17,11,11,16].map(w=>({wch:w}));
+  ws['!cols']=[6,24,13,14,12,12,10,11,12,12,13,17,11,11,16].map(w=>({wch:w}));
   const wb=XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb,ws,label);
   XLSX.writeFile(wb,`SalaryStatement_${yearMonth}.xlsx`);
@@ -83,9 +85,9 @@ export function exportPayslips(rows, yearMonth) {
   const data=rows.map((r,i)=>({'S.No':i+1,'Employee':r.name,'Month':label,
     'Monthly CTC':r.monthlySalary,'Daily Rate':+r.daily.toFixed(2),
     'Effective Days':+r.effectiveDays.toFixed(2),'Total Hours':+r.totalEffectiveHours.toFixed(1),
-    'Gross Salary':r.grossSalary,'Advance Deduction':r.advanceDeduction||0,'Loan EMI':r.loanDeduction||0,'Net Salary':r.netPay}));
+    'Basic Pay':r.basicPay||0,'OT Hours':r.otHours||0,'OT Amount':r.otAmount||0,'Permission Hours':r.permHours||0,'Permission Amount':r.permAmount||0,'Basic Pay':r.basicPay||0,'OT Hours':r.otHours||0,'OT Amount':r.otAmount||0,'Permission Amount':r.permAmount||0,'Gross Salary':r.grossSalary,'Advance Deduction':r.advanceDeduction||0,'Loan EMI':r.loanDeduction||0,'Net Salary':r.netPay}));
   const ws=XLSX.utils.json_to_sheet(data);
-  ws['!cols']=[6,24,16,14,12,14,12,13,17,11,12].map(w=>({wch:w}));
+  ws['!cols']=[6,24,16,14,12,14,12,12,10,11,12,13,17,11,12].map(w=>({wch:w}));
   const wb=XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb,ws,'Payslips');
   XLSX.writeFile(wb,`Payslips_${yearMonth}.xlsx`);
